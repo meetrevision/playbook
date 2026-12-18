@@ -58,3 +58,32 @@ actions:
     option: "browser-firefox"
     package: 'firefox'
     weight: 150
+
+  # DuckDuckGo ships one MSIX bundle for x64 and ARM64.
+  - !status: {status: 'Installing DuckDuckGo', option: "browser-duckduckgo"}
+  - !download:
+    option: "browser-duckduckgo"
+    url: 'https://staticcdn.duckduckgo.com/windows-desktop-browser/help-pages/DuckDuckGo.msixbundle'
+    destination: "DuckDuckGo.msixbundle"
+    overwrite: true
+    package: 'duckduckgo'
+  # MSIX registration belongs to the signed-in user.
+  - !powerShell:
+    option: "browser-duckduckgo"
+    runas: currentUser
+    exeDir: true
+    wait: true
+    weight: 150
+    handleExitCodes:
+      '!0': Error
+    command: >-
+      $ErrorActionPreference = 'Stop';
+      $installed = Get-AppxPackage -Name 'DuckDuckGo.DesktopBrowser' |
+        Where-Object { $_.PackageFamilyName -eq 'DuckDuckGo.DesktopBrowser_ya2fgkz3nks94' -and $_.Status -eq 'Ok' };
+      if ($installed) { return };
+      $bundle = '.\DuckDuckGo.msixbundle';
+      $signature = Get-AuthenticodeSignature -FilePath $bundle;
+      if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.GetNameInfo('SimpleName', $false) -ne 'Duck Duck Go, Inc.') {
+        throw 'Invalid DuckDuckGo package signature.'
+      };
+      Add-AppxPackage -Path $bundle
